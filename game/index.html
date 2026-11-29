@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bridgewright — build a bridge, run the cart</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #22303a; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #toolbar {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 5;
+    background: rgba(24, 38, 48, 0.93); color: #f2ede0;
+    padding: 6px 12px 8px; box-sizing: border-box;
+    border-bottom: 3px solid #ffb347;
+  }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .row + .row { margin-top: 6px; }
+  h1 { font-size: 19px; margin: 0 8px 0 0; letter-spacing: 0.5px; color: #ffb347; font-family: Georgia, serif; }
+  h1 small { display: block; font-size: 10px; color: #b9c4c9; letter-spacing: 1.5px; font-family: system-ui, sans-serif; }
+  button {
+    font: inherit; font-size: 13px; color: #f2ede0; background: #33454f;
+    border: 1px solid #5a6d77; border-radius: 6px; padding: 5px 10px; cursor: pointer;
+  }
+  button:hover:not(:disabled) { background: #42565f; }
+  button:disabled { opacity: 0.45; cursor: default; }
+  button.active { background: #ffb347; color: #22303a; border-color: #ffb347; font-weight: 700; }
+  button.primary { background: #4caf50; border-color: #4caf50; color: #fff; font-weight: 700; }
+  button.primary:hover:not(:disabled) { background: #5cbf60; }
+  .sep { width: 1px; align-self: stretch; background: #5a6d77; margin: 0 2px; }
+  .meter { display: flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; }
+  .meter .track { width: 110px; height: 9px; background: #152229; border-radius: 5px; overflow: hidden; }
+  .meter .fill { height: 100%; background: #ffb347; width: 0%; transition: width 0.2s; }
+  #stars { font-size: 17px; color: #ffb347; letter-spacing: 2px; }
+  label.slider { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #b9c4c9; }
+  label.slider input { width: 90px; accent-color: #ffb347; }
+  label.slider output { min-width: 44px; color: #f2ede0; font-size: 12px; }
+  #banner {
+    position: fixed; top: 102px; left: 50%; transform: translateX(-50%); z-index: 5;
+    background: rgba(24, 38, 48, 0.85); color: #f2ede0; font-size: 14px;
+    padding: 6px 16px; border-radius: 20px; white-space: nowrap; pointer-events: none;
+  }
+  #result {
+    position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 6;
+    background: #fff8e7; color: #22303a; border: 3px solid #ffb347; border-radius: 12px;
+    padding: 18px 26px; text-align: center; box-shadow: 0 10px 40px rgba(0,0,0,0.45); min-width: 320px;
+  }
+  #result.hidden { display: none; }
+  #result h2 { margin: 0 0 4px; font-family: Georgia, serif; font-size: 22px; }
+  #result-stars { font-size: 30px; color: #e8a020; letter-spacing: 4px; }
+  #result-lines { font-size: 14px; line-height: 1.5; margin: 8px 0 14px; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .hint { font-size: 11px; color: #8fa0a8; margin-left: auto; }
+</style>
+</head>
+<body>
+<canvas id="game" width="1280" height="800" aria-label="Bridgewright: build a bridge across the gorge and run the cart over it"></canvas>
+
+<div id="toolbar">
+  <div class="row">
+    <h1>BRIDGEWRIGHT<small>PHYSICS SANDBOX</small></h1>
+    <button data-challenge="creek" class="active">Creek Crossing</button>
+    <button data-challenge="wide">Wide Gap</button>
+    <button data-challenge="heavy">Heavy Haul</button>
+    <button data-challenge="free">Free Build</button>
+    <div class="sep"></div>
+    <div class="meter"><span id="budget">Materials 0 / 10</span><span class="track"><span class="fill" id="budget-fill"></span></span></div>
+    <span id="stars" title="Stars earned">☆☆☆</span>
+    <span class="hint">1–6 tools · Space run/pause · R run cart</span>
+  </div>
+  <div class="row">
+    <button data-tool="beam" class="active">🪵 Beam</button>
+    <button data-tool="spring">〰 Spring</button>
+    <button data-tool="rope">🪢 Rope</button>
+    <button data-tool="ball">🔴 Ball</button>
+    <button data-tool="box">📦 Crate</button>
+    <button data-tool="eraser">🧽 Eraser</button>
+    <div class="sep"></div>
+    <button id="run-cart" class="primary">▶ Run cart</button>
+    <button id="play-pause">▶ Run sim</button>
+    <button id="reset">↺ Reset</button>
+    <button id="clear">✕ Clear</button>
+    <div class="sep"></div>
+    <label class="slider">Gravity <input id="gravity" type="range" min="0.3" max="1.8" step="0.1" value="1"><output id="gravity-val">1.0×</output></label>
+    <label class="slider">Wind <input id="wind" type="range" min="-1" max="1" step="0.05" value="0"><output id="wind-val">calm</output></label>
+    <button id="sound">🔊 Sound</button>
+  </div>
+</div>
+
+<div id="banner">Build mode — drag beams between the anchor bolts, then run the cart.</div>
+
+<div id="result" class="hidden" role="status">
+  <h2 id="result-title"></h2>
+  <div id="result-stars"></div>
+  <div id="result-lines"></div>
+  <button id="result-again" class="primary">Build again</button>
+</div>
+
+<p id="status" role="status" aria-live="polite"></p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
